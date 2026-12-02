@@ -29,7 +29,7 @@ class HomeController extends Controller
     }
 
     /**
-     * @return \Illuminate\Support\Collection<int, array{id: int, name: string, year: int<0, max>, imageUrl: string}>
+     * @return \Illuminate\Support\Collection<int, array{id: int, name: string, year: int, imageUrl: string}>
      */
     private function featuredElephpantPool(): \Illuminate\Support\Collection
     {

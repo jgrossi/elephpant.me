@@ -64,6 +64,7 @@
                             <flux:navmenu.item href="{{ route('profile.edit') }}" icon="user" wire:navigate>{{ __('Profile') }}</flux:navmenu.item>
                             <flux:navmenu.item href="{{ route('messages.conversations') }}" icon="envelope" wire:navigate>{{ __('Messages') }}</flux:navmenu.item>
                             <flux:navmenu.item href="{{ route('api-tokens.index') }}" icon="key" wire:navigate>{{ __('API tokens') }}</flux:navmenu.item>
+                            <flux:navmenu.item href="{{ route('settings.index') }}" icon="cog-6-tooth" wire:navigate>{{ __('Settings') }}</flux:navmenu.item>
                             <flux:navmenu.separator />
                             <flux:navmenu.item href="#" icon="arrow-right-start-on-rectangle"
                                 onclick="event.preventDefault(); document.getElementById('logout-form').submit();">
@@ -105,6 +106,7 @@
                         @endif
                     @else
                         <flux:sidebar.item href="{{ route('profile.edit') }}" icon="user" wire:navigate>{{ __('Profile') }}</flux:sidebar.item>
+                        <flux:sidebar.item href="{{ route('settings.index') }}" icon="cog-6-tooth" wire:navigate>{{ __('Settings') }}</flux:sidebar.item>
                         <flux:sidebar.item href="{{ route('logout') }}" icon="arrow-right-start-on-rectangle"
                             onclick="event.preventDefault(); document.getElementById('logout-form').submit();">
                             {{ __('Logout') }}

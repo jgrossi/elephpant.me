@@ -18,7 +18,7 @@
                         <option value="">-- All Traders --</option>
                         @foreach($countries as $code => $current)
                             <option value="{{ $code }}" {{ $country === $code ? 'selected' : '' }}>
-                                {{ $current['name'] ?? '' }}
+                                {{ $current['name'] ?? '' }}{{ isset($current['traders']) ? ' ('.$current['traders'].')' : '' }}
                             </option>
                         @endforeach
                     </flux:select>

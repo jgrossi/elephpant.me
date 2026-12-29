@@ -13,6 +13,8 @@
             @livewire('herd-stats', $herdStats)
         </div>
 
+        <livewire:missing-elephpants defer />
+
         <livewire:species-search mode="herd" defer :user-elephpants="$userElephpants" :total-species="$totalSpecies" />
     </div>
 @endsection

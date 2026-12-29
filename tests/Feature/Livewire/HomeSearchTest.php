@@ -18,3 +18,13 @@ test('home search clearSearch resets q', function (): void {
 
     $component->assertSet('q', '');
 });
+
+test('home search filters by q', function (): void {
+    App\Elephpant::factory()->create(['name' => 'Alpha Elephant']);
+    App\Elephpant::factory()->create(['name' => 'Beta Elephant']);
+
+    Livewire::test(HomeSearch::class)
+        ->set('q', 'Alpha')
+        ->assertSee('Alpha Elephant')
+        ->assertDontSee('Beta Elephant');
+});

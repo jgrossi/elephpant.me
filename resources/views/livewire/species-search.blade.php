@@ -10,37 +10,7 @@
                 aria-label="Search for ElePHPants"
                 class="w-full sm:w-56 sm:flex-none"
             />
-            @foreach($filterOptions as $property => $filter)
-                @php $selectedCount = count($this->{$property}); @endphp
-                <flux:dropdown wire:key="filter-{{ $property }}">
-                    <flux:button size="sm" icon:trailing="chevron-down" :variant="$selectedCount > 0 ? 'primary' : 'outline'">
-                        {{ $filter['label'] }}{{ $selectedCount > 0 ? " ({$selectedCount})" : '' }}
-                    </flux:button>
-                    <flux:menu class="max-h-80 overflow-y-auto">
-                        <flux:menu.checkbox.group wire:model.live="{{ $property }}">
-                            @foreach($filter['options'] as $value => $label)
-                                @php
-                                    $matchCount = $facetCounts[$property][(string) $value] ?? 0;
-                                    $isSelected = in_array((string) $value, array_map('strval', $this->{$property}), true);
-                                @endphp
-                                <flux:menu.checkbox
-                                    wire:key="filter-{{ $property }}-{{ $value }}"
-                                    value="{{ $value }}"
-                                    keep-open
-                                    :disabled="$matchCount === 0 && ! $isSelected"
-                                >{{ $label }} ({{ $matchCount }})</flux:menu.checkbox>
-                            @endforeach
-                        </flux:menu.checkbox.group>
-                    </flux:menu>
-                </flux:dropdown>
-            @endforeach
-            @if($activeFilterCount > 0)
-                <flux:button size="sm" variant="ghost" icon="x-mark" wire:click="clearFilters" :loading="false">Clear filters</flux:button>
-            @endif
-            <div wire:loading.flex wire:target="q, years, colors, sizes, ownership, clearFilters" role="status" class="items-center gap-2 text-sm text-zinc-600 dark:text-zinc-400">
-                <flux:icon.loading class="size-4" />
-                Updating results…
-            </div>
+            @include('partials._species_filters', ['disableEmptyOptions' => true])
             @if($totalSpecies > 0)
                 <div class="flex w-full lg:w-auto lg:flex-1 items-center justify-end gap-3 mt-2 lg:mt-0">
                     <flux:progress
@@ -53,14 +23,17 @@
             @endif
         </div>
     @else
-        <div class="flex flex-nowrap items-center gap-3 mb-6">
+        <div class="flex flex-wrap items-center gap-2 mb-6">
             <flux:input
                 type="text"
+                size="sm"
                 icon="magnifying-glass"
                 wire:model.live.debounce.300ms="q"
                 placeholder="Search for ElePHPants"
-                class="min-w-[180px] flex-1 max-w-md"
+                aria-label="Search for ElePHPants"
+                class="w-full sm:w-56 sm:flex-none"
             />
+            @include('partials._species_filters', ['disableEmptyOptions' => true])
             <flux:text class="font-medium shrink-0 whitespace-nowrap ml-auto">
                 @if($isCatalogPreview)
                     Showing {{ $speciesCount }} of {{ $catalogTotal }}
@@ -71,9 +44,11 @@
         </div>
     @endif
 
+    @include('partials._search_suggestions')
+
     <div
         wire:loading.class="opacity-50 pointer-events-none"
-        wire:target="q, years, colors, sizes, ownership, clearFilters"
+        wire:target="q, years, colors, sizes, ownership, clearFilters, applySuggestion"
         class="transition-opacity"
     >
         @if($mode === 'catalog')
@@ -125,4 +100,6 @@
             @endif
         @endif
     </div>
+
+    <div class="mt-6 flex justify-end">@include('partials._powered_by_batteryincluded')</div>
 </div>

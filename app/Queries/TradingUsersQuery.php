@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Queries;
 
 use App\Elephpant;
+use App\Search\CollectorSearch;
 use App\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 
 final class TradingUsersQuery
@@ -42,6 +44,46 @@ final class TradingUsersQuery
      */
     public function getCountryCodesWithTraders(User $user, ?TradingUsersQueryOption $options = null): array
     {
+        return array_keys($this->countTradersByCountry($user, $options));
+    }
+
+    /**
+     * Traders per country for the Trade Area. The search service knows the trading status of every public herd;
+     * a private herd is never exported to it, so those traders are counted here and added.
+     *
+     * @return array<string, int>
+     */
+    public function countAllTradersByCountry(User $user, CollectorSearch $collectorSearch): array
+    {
+        $userElephpants = $this->userElephpants($user);
+        $owned = $userElephpants->modelKeys();
+        $spare = $this->keepTradableElephpants($userElephpants)->modelKeys();
+
+        if ($spare === []) {
+            return [];
+        }
+
+        $wanted = Elephpant::query()->whereNotIn('id', $owned)->pluck('id')->all();
+
+        $privateOnly = new TradingUsersQueryOption();
+        $privateOnly->withPublicHerd = false;
+
+        $counts = $collectorSearch->countTradersByCountry($wanted, $spare);
+
+        foreach ($this->countTradersByCountry($user, $privateOnly) as $country => $traders) {
+            $counts[$country] = ($counts[$country] ?? 0) + $traders;
+        }
+
+        return $counts;
+    }
+
+    /**
+     * Number of users the given user can trade with, per country code.
+     *
+     * @return array<string, int>
+     */
+    public function countTradersByCountry(User $user, ?TradingUsersQueryOption $options = null): array
+    {
         $userElephpants = $this->userElephpants($user);
         $userAvailable = $this->keepTradableElephpants($userElephpants);
 
@@ -57,18 +99,25 @@ final class TradingUsersQuery
 
         $authUserId = auth()->id();
 
-        return User::query()
+        $query = User::query()
             ->whereHas('elephpantsToTrade', $elephpantsQuery)
             ->has('elephpantsToTrade')
             ->whereExists(function ($query) use ($authUserId): void {
                 $this->getQueryLoggedInUserHasSpareElephpantForThatUser($query, $authUserId);
             })
+            ->when($options?->withPublicHerd !== null, fn ($query) => $query->where('is_public', $options->withPublicHerd));
+
+        $this->applySearch($query, $options, $userElephpantIds->all());
+
+        return $query
+            ->whereNotNull('country_code')
+            ->where('country_code', '<>', '')
             ->select('country_code')
-            ->distinct()
-            ->pluck('country_code')
-            ->filter()
-            ->values()
-            ->toArray();
+            ->selectRaw('COUNT(*) AS traders')
+            ->groupBy('country_code')
+            ->pluck('traders', 'country_code')
+            ->map(fn (mixed $traders): int => (int) $traders)
+            ->all();
     }
 
     private function fetchTraders(EloquentCollection $userElephpants, ?TradingUsersQueryOption $options = null, int $limit = 0, ?string $country = null, bool $simplePaginate = false)
@@ -98,6 +147,8 @@ final class TradingUsersQuery
                 $this->getQueryLoggedInUserHasSpareElephpantForThatUser($q, $authUserId);
             });
 
+        $this->applySearch($query, $options, $userElephpants->all());
+
         return $simplePaginate
             ? $query->simplePaginate($limit)
             : $query->paginate($limit);
@@ -106,7 +157,7 @@ final class TradingUsersQuery
     /**
      * Total number of traders matching the same filters as fetchAll (for display in Trade Area).
      */
-    public function countTraders(User $user, ?string $country = null): int
+    public function countTraders(User $user, ?string $country = null, ?TradingUsersQueryOption $options = null): int
     {
         $userElephpants = $this->userElephpants($user);
         $userAvailable = $this->keepTradableElephpants($userElephpants);
@@ -124,14 +175,51 @@ final class TradingUsersQuery
         $authUserId = auth()->id();
         $countryFilter = $country !== null && $country !== '' ? $country : request()->input('country');
 
-        return (int) User::query()
+        $query = User::query()
             ->when($countryFilter !== null && $countryFilter !== '', fn ($q) => $q->where('country_code', $countryFilter))
             ->whereHas('elephpantsToTrade', $elephpantsQuery)
             ->has('elephpantsToTrade')
             ->whereExists(function ($q) use ($authUserId): void {
                 $this->getQueryLoggedInUserHasSpareElephpantForThatUser($q, $authUserId);
-            })
-            ->count();
+            });
+
+        $this->applySearch($query, $options, $userElephpants->all());
+
+        return (int) $query->count();
+    }
+
+    /**
+     * Keeps the traders whose name matches the search, and the ones with a double of a matching elePHPant
+     * the user does not own yet.
+     *
+     * @param Builder<User>   $query
+     * @param array<int, int> $userElephpantIds
+     */
+    private function applySearch(Builder $query, ?TradingUsersQueryOption $options, array $userElephpantIds): void
+    {
+        $search = trim((string) $options?->search);
+
+        if ($search === '') {
+            return;
+        }
+
+        $term = '%'.$search.'%';
+        $elephpantIds = array_values(array_diff($options->searchElephpantIds, $userElephpantIds));
+
+        $userIds = $options->searchUserIds;
+
+        $query->where(function (Builder $query) use ($term, $elephpantIds, $userIds): void {
+            $query->where('users.name', 'LIKE', $term)
+                ->orWhere('users.username', 'LIKE', $term);
+
+            if ($userIds !== []) {
+                $query->orWhereIn('users.id', $userIds);
+            }
+
+            if ($elephpantIds !== []) {
+                $query->orWhereHas('elephpantsToTrade', fn ($elephpants) => $elephpants->whereIn('elephpants.id', $elephpantIds));
+            }
+        });
     }
 
     public function getQueryLoggedInUserHasSpareElephpantForThatUser($query, $authUserId): void

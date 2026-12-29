@@ -11,6 +11,8 @@
 
         @include('_status')
 
+        <livewire:missing-elephpants defer />
+
         <div class="space-y-12">
             {{-- Account --}}
             <div class="flex flex-col sm:flex-row sm:gap-12 gap-6">

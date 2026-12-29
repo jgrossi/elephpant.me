@@ -54,7 +54,7 @@ class MessageController extends Controller
     )]
     #[UrlParam('username', 'string', 'The other collector.', example: 'john')]
     #[Response(content: ['message' => 'Unauthenticated.'], status: 401, description: 'Missing or invalid token.')]
-    #[Response(content: ['message' => 'No query results for model [App\\User].'], status: 404, description: 'No collector with that username.')]
+    #[Response(content: ['message' => 'No query results for model [' . \App\User::class . '].'], status: 404, description: 'No collector with that username.')]
     #[ResponseField('messages[].from', 'string', 'Username of the sender.')]
     public function show(string $username, MessagesQuery $query): JsonResponse
     {
@@ -76,7 +76,7 @@ class MessageController extends Controller
     #[BodyParam('message', 'string', 'The message.', example: 'Hi! Want to trade spares?')]
     #[Response(status: 204, description: 'Message sent.')]
     #[Response(content: ['message' => 'Unauthenticated.'], status: 401, description: 'Missing or invalid token.')]
-    #[Response(content: ['message' => 'No query results for model [App\\User].'], status: 404, description: 'No collector with that username.')]
+    #[Response(content: ['message' => 'No query results for model [' . \App\User::class . '].'], status: 404, description: 'No collector with that username.')]
     public function store(Request $request, string $username): JsonResponse
     {
         $data = $request->validate([

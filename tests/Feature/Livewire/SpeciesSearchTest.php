@@ -8,6 +8,13 @@ use App\Livewire\SpeciesSearch;
 use App\User;
 use Livewire\Livewire;
 
+/**
+ * The component is deferred, and Livewire refuses an update to a component that has not been loaded yet.
+ */
+beforeEach(function (): void {
+    Livewire::withoutLazyLoading();
+});
+
 test('species search mount sets mode and q from request', function (): void {
     $this->withHeader('Accept', 'text/html');
     $component = app(SpeciesSearch::class);
@@ -286,7 +293,7 @@ test('species search herd mode shows a loading state while filters update', func
     $this->actingAs(User::factory()->create());
 
     Livewire::withoutLazyLoading()->test(SpeciesSearch::class, ['mode' => 'herd'])
-        ->assertSeeHtml('wire:loading.flex wire:target="q, years, colors, sizes, ownership, clearFilters"')
+        ->assertSeeHtml('wire:loading.flex wire:target="q, years, colors, sizes, ownership, clearFilters, applySuggestion"')
         ->assertSeeHtml('wire:loading.class="opacity-50 pointer-events-none"')
         ->assertSee('Updating results…');
 });
@@ -357,4 +364,96 @@ test('herd species found counts follow the filters', function (): void {
 
     expect($html())->toContain('Species Found: 1 of 2')
         ->and($html())->not->toContain('Species Found: 2 of 3');
+});
+
+test('species search catalog mode filters by year, color and size with facet counts', function (): void {
+    Elephpant::factory()->create(['name' => 'Blue Twenty', 'year' => 2020, 'color' => 'Blue', 'format' => Format::Small]);
+    Elephpant::factory()->create(['name' => 'Pink Twenty', 'year' => 2020, 'color' => 'Pink', 'format' => Format::Large]);
+    Elephpant::factory()->create(['name' => 'Blue Later', 'year' => 2021, 'color' => 'Blue', 'format' => Format::Small]);
+
+    $component = Livewire::test(SpeciesSearch::class, ['mode' => 'catalog'])
+        ->set('years', ['2020'])
+        ->set('colors', ['Blue']);
+
+    $data = $component->instance()->render()->getData();
+
+    expect($data['elephpants']->pluck('name')->all())->toBe(['Blue Twenty'])
+        ->and($data['speciesCount'])->toBe(1)
+        ->and($data['activeFilterCount'])->toBe(2)
+        ->and($data['facetCounts']['colors'])->toBe(['Pink' => 1, 'Blue' => 1])
+        ->and(array_keys($data['filterOptions']))->toBe(['years', 'colors', 'sizes']);
+
+    $component->assertSee('Pink (1)')->call('clearFilters');
+
+    expect($component->instance()->render()->getData()['elephpants'])->toHaveCount(3);
+});
+
+test('species search catalog mode keeps the order of relevance of the search', function (): void {
+    $older = Elephpant::factory()->create(['name' => 'Needle Old', 'year' => 2010]);
+    $newer = Elephpant::factory()->create(['name' => 'Needle New', 'year' => 2020]);
+
+    $this->app->bind(App\Search\ElephpantSearch::class, fn () => new class() implements App\Search\ElephpantSearch {
+        public function search(string $query, array $filters = []): App\Search\ElephpantSearchResult
+        {
+            return new App\Search\ElephpantSearchResult(Elephpant::query()->orderBy('year')->pluck('id')->all());
+        }
+
+        public function suggest(string $query): array
+        {
+            return [['value' => 'needle new', 'highlighted' => '<mark>needle</mark> new']];
+        }
+
+        public function similarQueries(string $query): array
+        {
+            return [];
+        }
+    });
+
+    $component = Livewire::test(SpeciesSearch::class, ['mode' => 'catalog'])->set('q', 'needle');
+
+    expect($component->instance()->render()->getData()['elephpants']->pluck('id')->all())->toBe([$older->id, $newer->id]);
+
+    $component->assertSeeHtml('<mark>needle</mark> new')
+        ->assertSeeHtml('wire:click="applySuggestion(\'needle new\')"')
+        ->assertDontSeeHtml('@js(')
+        ->assertSee('Year')
+        ->assertDontSee('(0)')
+        ->call('applySuggestion', 'needle new')
+        ->assertSet('q', 'needle new');
+});
+
+test('species search offers suggestions once two characters are typed', function (): void {
+    Elephpant::factory()->create(['name' => 'Sylius Pink']);
+
+    Livewire::test(SpeciesSearch::class, ['mode' => 'catalog'])
+        ->set('q', 's')
+        ->assertDontSee('Suggestions:')
+        ->set('q', 'syl')
+        ->assertSee('Suggestions:')
+        ->assertSee('Sylius Pink');
+});
+
+test('species search herd mode searches through the search service', function (): void {
+    $user = User::factory()->create();
+    Elephpant::factory()->create(['name' => 'Alpha Elephant', 'year' => 2024]);
+    Elephpant::factory()->create(['name' => 'Beta Elephant', 'year' => 2023]);
+    $this->actingAs($user);
+
+    $component = Livewire::test(SpeciesSearch::class, ['mode' => 'herd'])->set('q', 'alpha');
+
+    expect($component->instance()->render()->getData()['elephpantsGrouped']->flatten()->pluck('name')->all())->toBe(['Alpha Elephant']);
+});
+
+test('herd mode ignores the letter case of filter values', function (): void {
+    $user = \App\User::factory()->create();
+    \App\Elephpant::factory()->create(['name' => 'Blue One', 'color' => 'Blue']);
+    \App\Elephpant::factory()->create(['name' => 'Pink One', 'color' => 'Pink']);
+
+    $this->actingAs($user);
+
+    Livewire::withoutLazyLoading()
+        ->test(\App\Livewire\SpeciesSearch::class, ['mode' => 'herd', 'userElephpants' => [], 'totalSpecies' => 2])
+        ->set('colors', ['blue'])
+        ->assertSee('Blue One')
+        ->assertDontSee('Pink One');
 });

@@ -2,6 +2,7 @@
 
 namespace App;
 
+use App\Jobs\SyncCollectorSearchDocument;
 use Creativeorange\Gravatar\Facades\Gravatar;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
@@ -57,6 +58,9 @@ class User extends Authenticatable
         return $this->is_public || $viewer?->is($this);
     }
 
+    /**
+     * @return \Illuminate\Database\Eloquent\Relations\BelongsToMany<Elephpant, $this>
+     */
     public function elephpants(): \Illuminate\Database\Eloquent\Relations\BelongsToMany
     {
         return $this->belongsToMany(Elephpant::class)
@@ -70,7 +74,7 @@ class User extends Authenticatable
             ->wherePivot('quantity', '>', 1);
     }
 
-    public function getLastMessageWith(User $otherUser): ?Message
+    public function getLastMessageWith(self $otherUser): ?Message
     {
         return Message::query()
             ->where(function ($q) use ($otherUser): void {
@@ -93,20 +97,41 @@ class User extends Authenticatable
 
     public function adopt(Elephpant $elephpant, int $quantity): void
     {
-        $exists = $this->elephpants()
+        $owned = $this->elephpants()
             ->whereElephpantId($elephpant->id)
-            ->exists();
+            ->first();
 
-        if ($exists) {
-            $quantity > 0 ?
-                $this->elephpants()->updateExistingPivot($elephpant->id, ['quantity' => $quantity], false) :
-                $this->elephpants()->detach($elephpant->id);
+        if ($owned !== null) {
+            if ($quantity > 0) {
+                $this->elephpants()->updateExistingPivot($elephpant->id, ['quantity' => $quantity], false);
+
+                if (($owned->pivot->quantity > 1) !== ($quantity > 1)) {
+                    $this->syncSearchDocument();
+                }
+
+                return;
+            }
+
+            $this->elephpants()->detach($elephpant->id);
+            $this->syncSearchDocument();
 
             return;
         }
 
         if ($quantity > 0) {
             $this->elephpants()->attach($elephpant->id, ['quantity' => $quantity]);
+            $this->syncSearchDocument();
+        }
+    }
+
+    /**
+     * The search index knows which elePHPants a collector owns and which of them are doubles. It is told when
+     * that changes; one double more or less of an elePHPant that stays a double changes nothing.
+     */
+    private function syncSearchDocument(): void
+    {
+        if (config('batteryincluded.driver') === 'batteryincluded') {
+            SyncCollectorSearchDocument::dispatch($this->id);
         }
     }
 
@@ -229,7 +254,7 @@ class User extends Authenticatable
         return 'https://github.com/'.ltrim($this->github, '@');
     }
 
-    public static function generateUsername(User $user): string
+    public static function generateUsername(self $user): string
     {
         $username = $user->x_handle ?: Str::slug($user->name);
         $count = 1;

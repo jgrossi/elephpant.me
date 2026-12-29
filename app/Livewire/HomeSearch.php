@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Elephpant;
+use App\Search\ElephpantSearch;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Livewire\Component;
 
@@ -17,24 +18,23 @@ class HomeSearch extends Component
 
     public function mount(): void
     {
-        $this->q = (string) request()->input('q', '');
+        $this->q = (string) request()->input('q', $this->q);
     }
 
     public function getFilteredElephpantsProperty()
     {
         $query = Elephpant::query()->orderBy('year', 'desc')->orderBy('id', 'desc');
 
-        if ($this->q !== '') {
-            $term = '%'.$this->q.'%';
-            $query->where(function ($q) use ($term): void {
-                $q->where('name', 'LIKE', $term)
-                    ->orWhere('description', 'LIKE', $term)
-                    ->orWhere('sponsor', 'LIKE', $term)
-                    ->orWhere('year', 'LIKE', $term);
-            });
+        if ($this->q === '') {
+            return $query->get();
         }
 
-        return $query->get();
+        $ids = app(ElephpantSearch::class)->search($this->q)->ids;
+        $positions = array_flip($ids);
+
+        return $query->whereIn('id', $ids)->get()
+            ->sortBy(fn (Elephpant $elephpant): int => $positions[$elephpant->id])
+            ->values();
     }
 
     public function clearSearch(): void

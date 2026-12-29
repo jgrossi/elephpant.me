@@ -74,7 +74,7 @@ class User extends Authenticatable
             ->wherePivot('quantity', '>', 1);
     }
 
-    public function getLastMessageWith(User $otherUser): ?Message
+    public function getLastMessageWith(self $otherUser): ?Message
     {
         return Message::query()
             ->where(function ($q) use ($otherUser): void {
@@ -254,7 +254,7 @@ class User extends Authenticatable
         return 'https://github.com/'.ltrim($this->github, '@');
     }
 
-    public static function generateUsername(User $user): string
+    public static function generateUsername(self $user): string
     {
         $username = $user->x_handle ?: Str::slug($user->name);
         $count = 1;

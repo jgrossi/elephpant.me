@@ -8,6 +8,13 @@ use App\Livewire\SpeciesSearch;
 use App\User;
 use Livewire\Livewire;
 
+/**
+ * The component is deferred, and Livewire refuses an update to a component that has not been loaded yet.
+ */
+beforeEach(function (): void {
+    Livewire::withoutLazyLoading();
+});
+
 test('species search mount sets mode and q from request', function (): void {
     $this->withHeader('Accept', 'text/html');
     $component = app(SpeciesSearch::class);
@@ -444,7 +451,7 @@ test('herd mode ignores the letter case of filter values', function (): void {
 
     $this->actingAs($user);
 
-    \Livewire\Livewire::withoutLazyLoading()
+    Livewire::withoutLazyLoading()
         ->test(\App\Livewire\SpeciesSearch::class, ['mode' => 'herd', 'userElephpants' => [], 'totalSpecies' => 2])
         ->set('colors', ['blue'])
         ->assertSee('Blue One')

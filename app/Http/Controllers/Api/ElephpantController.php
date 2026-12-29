@@ -67,7 +67,7 @@ class ElephpantController extends Controller
             DESC,
     )]
     #[UrlParam('id', 'integer', 'elePHPant ID.', example: 1)]
-    #[Response(content: ['message' => 'No query results for model [App\\Elephpant].'], status: 404, description: 'No elePHPant with that ID.')]
+    #[Response(content: ['message' => 'No query results for model [' . \App\Elephpant::class . '].'], status: 404, description: 'No elePHPant with that ID.')]
     #[Response(content: ['message' => 'Server Error'], status: 500, description: 'Unexpected server error.')]
     public function show(Elephpant $elephpant): ElephpantResource
     {

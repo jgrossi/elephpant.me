@@ -39,7 +39,7 @@ final class RateLimitDocumentation extends OpenApiGenerator
             ...$root['components']['headers'] ?? [],
             'X-RateLimit-Limit' => [
                 'description' => 'Requests allowed per minute from your address.',
-                'schema' => ['type' => 'integer', 'example' => RateLimitDocumentation::limit()->maxAttempts],
+                'schema' => ['type' => 'integer', 'example' => self::limit()->maxAttempts],
             ],
             'X-RateLimit-Remaining' => [
                 'description' => 'Requests left in the current minute.',
@@ -66,11 +66,11 @@ final class RateLimitDocumentation extends OpenApiGenerator
     #[\Override]
     public function pathItem(array $pathItem, array $groupedEndpoints, OutputEndpointData $endpoint): array
     {
-        if (! is_array($pathItem['responses'] ?? null) || !RateLimitDocumentation::isThrottled($endpoint)) {
+        if (! is_array($pathItem['responses'] ?? null) || !self::isThrottled($endpoint)) {
             return $pathItem;
         }
 
-        $pathItem['responses'][429] ??= RateLimitDocumentation::tooManyRequestsResponse();
+        $pathItem['responses'][429] ??= self::tooManyRequestsResponse();
         ksort($pathItem['responses']);
 
         foreach ($pathItem['responses'] as $status => $response) {
@@ -80,7 +80,7 @@ final class RateLimitDocumentation extends OpenApiGenerator
 
             $pathItem['responses'][$status]['headers'] = [
                 ...$response['headers'] ?? [],
-                ...RateLimitDocumentation::references($headers),
+                ...self::references($headers),
             ];
         }
 
@@ -114,7 +114,7 @@ final class RateLimitDocumentation extends OpenApiGenerator
      */
     private static function tooManyRequestsResponse(): array
     {
-        $body = json_decode((string) (RateLimitDocumentation::limit()->responseCallback)(Request::create('/'), [])->getContent(), true);
+        $body = json_decode((string) (self::limit()->responseCallback)(Request::create('/'), [])->getContent(), true);
 
         return [
             'description' => 'Rate limit exceeded. Wait the number of seconds in Retry-After before trying again.',

@@ -5,6 +5,8 @@ namespace App\Livewire;
 use App\Elephpant;
 use App\Format;
 use App\Queries\ElephpantsQuery;
+use App\Search\ElephpantSearch;
+use App\Search\ElephpantSearchResult;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Livewire\Attributes\Computed;
@@ -27,6 +29,9 @@ use Livewire\Component;
  * @property-read int $activeFilterCount
  * @property-read Collection<int|string, Collection<int, Elephpant>> $searchedElephpantsGrouped
  * @property-read array<string, array<string, int>> $facetCounts
+ * @property-read ElephpantSearchResult $catalogResult
+ * @property-read array<int, array{value: string, highlighted: string}> $suggestions
+ * @property-read array<int, string> $similarQueries
  */
 #[Defer]
 class SpeciesSearch extends Component
@@ -68,7 +73,7 @@ class SpeciesSearch extends Component
 
     public function mount(string $mode = 'catalog', ?int $limit = null, ?array $userElephpants = null, ?int $totalSpecies = null): void
     {
-        $this->q = (string) request()->input('q', '');
+        $this->q = (string) request()->input('q', $this->q);
         $this->mode = $mode === 'herd' ? 'herd' : 'catalog';
         $this->limit = $limit;
         $this->totalSpecies = $totalSpecies;
@@ -96,19 +101,69 @@ class SpeciesSearch extends Component
 
         $query = Elephpant::query()->orderBy('year', 'desc')->orderBy('id', 'desc');
 
-        if ($this->q !== '') {
-            $term = '%'.$this->q.'%';
-            $query->where(function ($q) use ($term): void {
-                $q->where('name', 'LIKE', $term)
-                    ->orWhere('description', 'LIKE', $term)
-                    ->orWhere('sponsor', 'LIKE', $term)
-                    ->orWhere('year', 'LIKE', $term);
-            });
-        } elseif ($this->limit !== null) {
-            $query->limit($this->limit);
+        if ($this->q === '' && $this->activeFilterCount === 0) {
+            return $query->when($this->limit !== null, fn ($query) => $query->limit($this->limit))->get();
         }
 
-        return $query->get();
+        $ids = $this->catalogResult->ids;
+        $elephpants = $query->whereIn('id', $ids)->get();
+
+        if ($this->q === '') {
+            return $elephpants;
+        }
+
+        $positions = array_flip($ids);
+
+        return $elephpants->sortBy(fn (Elephpant $elephpant): int => $positions[$elephpant->id])->values();
+    }
+
+    /**
+     * Catalog matches and facet counts for the search box and the dropdown filters.
+     * Memoized per request because it may be answered by a remote search service.
+     */
+    #[Computed]
+    public function catalogResult(): ElephpantSearchResult
+    {
+        return app(ElephpantSearch::class)->search($this->q, array_filter([
+            'years'  => array_map(strval(...), $this->years),
+            'colors' => array_map(strval(...), $this->colors),
+            'sizes'  => array_map(strval(...), $this->sizes),
+        ]));
+    }
+
+    /**
+     * Completions for the search box, offered once there is enough typed to complete.
+     *
+     * @return array<int, array{value: string, highlighted: string}>
+     */
+    #[Computed]
+    public function suggestions(): array
+    {
+        if (mb_strlen(trim($this->q)) < 2) {
+            return [];
+        }
+
+        return app(ElephpantSearch::class)->suggest($this->q);
+    }
+
+    /**
+     * Other queries to try when the search found nothing.
+     *
+     * @return array<int, string>
+     */
+    #[Computed]
+    public function similarQueries(): array
+    {
+        if (trim($this->q) === '' || $this->speciesCount > 0) {
+            return [];
+        }
+
+        return app(ElephpantSearch::class)->similarQueries($this->q);
+    }
+
+    public function applySuggestion(string $value): void
+    {
+        $this->q = $value;
     }
 
     /**
@@ -125,11 +180,8 @@ class SpeciesSearch extends Component
         $elephpants = app(ElephpantsQuery::class)->fetchAllOrderedAndGrouped();
 
         if ($this->q !== '') {
-            $term = strtolower($this->q);
-            $elephpants = $elephpants->map(fn ($group) => $group->filter(fn ($elephpant): bool => str_contains(strtolower((string) $elephpant->name), $term)
-                || str_contains(strtolower((string) ($elephpant->description ?? '')), $term)
-                || str_contains(strtolower((string) ($elephpant->sponsor ?? '')), $term)
-                || str_contains((string) $elephpant->year, $term))->values())->filter->isNotEmpty();
+            $matchingIds = array_flip(app(ElephpantSearch::class)->search($this->q)->ids);
+            $elephpants = $elephpants->map(fn ($group) => $group->filter(fn (Elephpant $elephpant): bool => isset($matchingIds[$elephpant->id]))->values())->filter->isNotEmpty();
         }
 
         return $elephpants;
@@ -154,6 +206,10 @@ class SpeciesSearch extends Component
      */
     public function getFacetCountsProperty(): array
     {
+        if ($this->mode === 'catalog') {
+            return $this->catalogResult->facets;
+        }
+
         $quantities = $this->userElephpantQuantities();
         $elephpants = $this->searchedElephpantsGrouped->flatten(1);
         $counts = array_fill_keys(self::FILTERS, []);
@@ -185,7 +241,7 @@ class SpeciesSearch extends Component
                 continue;
             }
 
-            if (!in_array($this->filterValue($elephpant, $filter, $quantities), array_map(strval(...), $this->{$filter}), true)) {
+            if (!in_array(mb_strtolower($this->filterValue($elephpant, $filter, $quantities)), array_map(fn (string|int $value): string => mb_strtolower((string) $value), $this->{$filter}), true)) {
                 return false;
             }
         }
@@ -247,7 +303,9 @@ class SpeciesSearch extends Component
 
     public function getActiveFilterCountProperty(): int
     {
-        return count($this->years) + count($this->colors) + count($this->sizes) + count($this->ownership);
+        $ownership = $this->mode === 'herd' ? count($this->ownership) : 0;
+
+        return count($this->years) + count($this->colors) + count($this->sizes) + $ownership;
     }
 
     public function clearFilters(): void
@@ -367,6 +425,7 @@ class SpeciesSearch extends Component
         return $this->mode === 'catalog'
             && $this->limit !== null
             && $this->q === ''
+            && $this->activeFilterCount === 0
             && $this->catalogTotal > $this->speciesCount;
     }
 
@@ -416,14 +475,16 @@ class SpeciesSearch extends Component
             'totalSpecies'       => $this->mode === 'herd' ? ($this->totalSpecies ?? Elephpant::count()) : 0,
             'collectedSpecies'   => $this->collectedSpecies,
             'filteredHerdProgress' => $this->mode === 'herd' ? $this->filteredHerdProgress : ['collected' => 0, 'total' => 0],
-            'facetCounts'        => $this->mode === 'herd' ? $this->facetCounts : [],
-            'filterOptions'      => $this->mode === 'herd' ? [
-                'years'     => ['label' => 'Year', 'options' => array_combine($this->availableYears, $this->availableYears)],
-                'colors'    => ['label' => 'Color', 'options' => array_combine($this->availableColors, $this->availableColors)],
-                'sizes'     => ['label' => 'Size', 'options' => $this->availableSizes],
-                'ownership' => ['label' => 'Owned', 'options' => $this->availableOwnership],
-            ] : [],
+            'facetCounts'        => $this->facetCounts,
+            'filterOptions'      => [
+                'years'  => ['label' => 'Year', 'options' => array_combine($this->availableYears, $this->availableYears)],
+                'colors' => ['label' => 'Color', 'options' => array_combine($this->availableColors, $this->availableColors)],
+                'sizes'  => ['label' => 'Size', 'options' => $this->availableSizes],
+                ...($this->mode === 'herd' ? ['ownership' => ['label' => 'Owned', 'options' => $this->availableOwnership]] : []),
+            ],
             'activeFilterCount'  => $this->activeFilterCount,
+            'suggestions'        => $this->suggestions,
+            'similarQueries'     => $this->similarQueries,
         ]);
     }
 }

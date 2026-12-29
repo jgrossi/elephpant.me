@@ -10,6 +10,7 @@
     "require": {
         "php": "^8.5",
         "ext-json": "*",
+        "batteryincluded/batteryincluded-php-sdk": "^1.0@RC",
         "calebporzio/sushi": "^2.5",
         "creativeorange/gravatar": "^1.0.26",
         "guzzlehttp/guzzle": "^7.0.1",

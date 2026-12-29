@@ -6,7 +6,7 @@
         @else
             <div class="flex flex-wrap gap-2">
                 @foreach($user->elephpantsToTrade as $elephpant)
-                    @include('trade._elephpant_tile', ['elephpant' => $elephpant])
+                    @include('trade._elephpant_tile', ['elephpant' => $elephpant, 'highlighted' => in_array($elephpant->id, $highlightedElephpantIds ?? [], true)])
                 @endforeach
             </div>
         @endif
@@ -19,7 +19,7 @@
         @else
             <div class="flex flex-wrap gap-2">
                 @foreach($user->elephpantsInterested as $elephpant)
-                    @include('trade._elephpant_tile', ['elephpant' => $elephpant])
+                    @include('trade._elephpant_tile', ['elephpant' => $elephpant, 'highlighted' => false])
                 @endforeach
             </div>
         @endif

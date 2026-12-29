@@ -6,6 +6,7 @@ use App\Country;
 use App\Queries\MessagesQuery;
 use App\Queries\TradingUsersQuery;
 use App\Queries\TradingUsersQueryOption;
+use App\Search\CollectorSearch;
 use App\User;
 
 class TradeController extends Controller
@@ -14,13 +15,8 @@ class TradeController extends Controller
     {
         /** @var User $loggedUser */
         $loggedUser = auth()->user();
-        $countryCodesWithTraders = $query->getCountryCodesWithTraders($loggedUser);
         $country = request('country');
-        if ($country && !in_array($country, $countryCodesWithTraders, true)) {
-            $countryCodesWithTraders[] = $country;
-        }
-
-        $countries = Country::forDropdown($countryCodesWithTraders);
+        $countries = $this->countriesWithTraders($query->countAllTradersByCountry($loggedUser, app(CollectorSearch::class)), $country);
 
         return view('trade.index', [
             'users'           => null,
@@ -40,15 +36,10 @@ class TradeController extends Controller
         $options = new TradingUsersQueryOption();
         $options->withSpareElephpantId = $elephpantId;
 
-        $countryCodesWithTraders = $users !== null
-            ? $query->getCountryCodesWithTraders($loggedUser, $options)
-            : [];
-        $currentCountry = request('country');
-        if ($currentCountry && !in_array($currentCountry, $countryCodesWithTraders, true)) {
-            $countryCodesWithTraders[] = $currentCountry;
-        }
-
-        $countries = Country::forDropdown($countryCodesWithTraders);
+        $countries = $this->countriesWithTraders(
+            $users !== null ? $query->countTradersByCountry($loggedUser, $options) : [],
+            $country
+        );
 
         return view('trade.index', ['users' => $users, 'country' => $country, 'countries' => $countries, 'useLivewireList' => false]);
     }
@@ -63,16 +54,32 @@ class TradeController extends Controller
         $options = new TradingUsersQueryOption();
         $options->lackElephpantId = $elephpantId;
 
-        $countryCodesWithTraders = $users !== null
-            ? $query->getCountryCodesWithTraders($loggedUser, $options)
-            : [];
-        $currentCountry = request('country');
-        if ($currentCountry && !in_array($currentCountry, $countryCodesWithTraders, true)) {
-            $countryCodesWithTraders[] = $currentCountry;
-        }
-
-        $countries = Country::forDropdown($countryCodesWithTraders);
+        $countries = $this->countriesWithTraders(
+            $users !== null ? $query->countTradersByCountry($loggedUser, $options) : [],
+            $country
+        );
 
         return view('trade.index', ['users' => $users, 'country' => $country, 'countries' => $countries, 'useLivewireList' => false]);
+    }
+
+    /**
+     * Countries for the filter with the number of traders in each. The selected country stays in the list
+     * even when nobody trades there, so the filter can still show and clear it.
+     *
+     * @param array<string, int> $tradersByCountry
+     *
+     * @return array<string, array{name: string, flag: string, traders: int}>
+     */
+    private function countriesWithTraders(array $tradersByCountry, ?string $selectedCountry): array
+    {
+        $codes = array_keys($tradersByCountry);
+
+        if ($selectedCountry && !in_array($selectedCountry, $codes, true)) {
+            $codes[] = $selectedCountry;
+        }
+
+        return collect(Country::forDropdown($codes))
+            ->map(fn (array $country, string $code): array => [...$country, 'traders' => $tradersByCountry[$code] ?? 0])
+            ->all();
     }
 }

@@ -4,7 +4,7 @@
             <flux:select wire:model.live="country" id="country" class="min-w-[200px] max-w-[280px]">
             <option value="">-- Global Ranking --</option>
             @foreach($countries as $code => $current)
-                <option value="{{ $code }}">{{ $current['name'] ?? '' }}</option>
+                <option value="{{ $code }}">{{ $current['name'] ?? '' }} ({{ $current['collectors'] }})</option>
             @endforeach
         </flux:select>
         </div>
@@ -13,6 +13,7 @@
                 <flux:button href="#ranking-user-{{ auth()->id() }}">Find Me</flux:button>
             @endif
         @endauth
+        <div class="ml-auto">@include('partials._powered_by_batteryincluded')</div>
     </div>
 
     @if($country && !isset($countries[$country]))

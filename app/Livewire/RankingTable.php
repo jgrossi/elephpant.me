@@ -3,13 +3,13 @@
 namespace App\Livewire;
 
 use App\Country;
-use App\Queries\CountryCollectorsQuery;
 use App\Queries\RankedUsersQuery;
+use App\Search\CollectorSearch;
 use Illuminate\Support\Collection;
 use Livewire\Component;
 
 /**
- * @property-read array<string, array{name: string, flag: string}> $countries
+ * @property-read array<string, array{name: string, flag: string, collectors: int}> $countries
  * @property-read Collection<int, \App\User> $users
  */
 class RankingTable extends Component
@@ -30,11 +30,11 @@ class RankingTable extends Component
 
     public function getCountriesProperty(): array
     {
-        $countryCodes = collect(app(CountryCollectorsQuery::class)->fetchAll())
-            ->pluck('code')
-            ->all();
+        $collectors = app(CollectorSearch::class)->countByCountry();
 
-        return Country::forDropdown($countryCodes);
+        return collect(Country::forDropdown(array_keys($collectors)))
+            ->map(fn (array $country, string $code): array => [...$country, 'collectors' => $collectors[$code] ?? 0])
+            ->all();
     }
 
     public function getUsersProperty(): Collection

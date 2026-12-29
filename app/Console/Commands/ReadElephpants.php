@@ -23,5 +23,9 @@ class ReadElephpants extends Command
         $elephpants = json_decode(file_get_contents($jsonFile))->elephpants;
         $service = new ElephpantImporter($elephpants, $this->output);
         $service->import();
+
+        if (config('batteryincluded.driver') === 'batteryincluded') {
+            $this->call('elephpants:sync-search');
+        }
     }
 }

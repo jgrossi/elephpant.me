@@ -8,8 +8,18 @@ use App\ElephpantUser;
 use App\Observers\ElephpantUserObserver;
 use App\Observers\UserObserver;
 use App\Queries\TradingUsersQuery;
+use App\Search\BatteryIncludedCollectorSearch;
+use App\Search\BatteryIncludedElephpantSearch;
+use App\Search\CollectorSearch;
+use App\Search\DatabaseCollectorSearch;
+use App\Search\DatabaseElephpantSearch;
+use App\Search\ElephpantSearch;
 use App\User;
+use BatteryIncludedSdk\Client\ApiClient;
+use BatteryIncludedSdk\Client\CurlHttpClient;
+use BatteryIncludedSdk\Client\HttpClientInterface;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -20,6 +30,30 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->singleton(TradingUsersQuery::class);
+
+        $this->app->bind(HttpClientInterface::class, fn (): HttpClientInterface => new CurlHttpClient(
+            readTimeout: (float) config('batteryincluded.read_timeout'),
+            connectTimeout: (float) config('batteryincluded.connect_timeout'),
+        ));
+
+        $this->app->singleton(ApiClient::class, fn (Application $app): ApiClient => new ApiClient(
+            $app->make(HttpClientInterface::class),
+            (string) config('batteryincluded.base_url'),
+            (string) config('batteryincluded.collection'),
+            (string) config('batteryincluded.api_key'),
+        ));
+
+        $this->app->bind(ElephpantSearch::class, fn (Application $app): ElephpantSearch => $app->make(
+            config('batteryincluded.driver') === 'batteryincluded'
+                ? BatteryIncludedElephpantSearch::class
+                : DatabaseElephpantSearch::class
+        ));
+
+        $this->app->bind(CollectorSearch::class, fn (Application $app): CollectorSearch => $app->make(
+            config('batteryincluded.driver') === 'batteryincluded'
+                ? BatteryIncludedCollectorSearch::class
+                : DatabaseCollectorSearch::class
+        ));
     }
 
     public function boot(): void

@@ -43,6 +43,7 @@
                 <flux:navbar.item href="{{ route('statistics.index') }}" wire:navigate>{{ __('Statistics') }}</flux:navbar.item>
             </flux:navbar>
             <flux:spacer />
+            <livewire:search-overlay />
             <flux:navbar>
                 @guest
                     <flux:navbar.item href="{{ route('login') }}" wire:navigate>{{ __('Login') }}</flux:navbar.item>
